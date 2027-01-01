@@ -1,21 +1,94 @@
-# Multicycle RV32I subset in Verilog
+# RV32I Multicycle Processor (Verilog)
 
-A 32-bit teaching processor for Vivado 2025.2, targeting the Spartan-7 xc7s50csga324-1. Every instruction takes five clocks for fetch, decode, execute, memory and writeback. The default ROM adds 5 and 10, stores the sum and loads it into x7.
+A 32-bit educational processor implementing a **subset of RV32I** in a five-cycle datapath. Designed for behavioral simulation and a Spartan-7 target in Vivado. It is not an ISA-compliant production core.
 
-## Run the regression
+## Architecture
 
-From this directory in a Vivado command shell, run the following once to create the project.
+```mermaid
+flowchart LR
+    PC[Program counter] --> IM[Instruction ROM]
+    IM --> IR[Instruction register]
+    IR --> RF[32 × 32 register file]
+    IR --> CU[Control FSM]
+    IR --> IMM[Immediate generator]
+    RF --> AB[A and B registers]
+    PC --> MUX[ALU input multiplexers]
+    AB --> MUX
+    IMM --> MUX
+    MUX --> ALU[32-bit ALU]
+    ALU --> AO[ALUout register]
+    AO --> DM[Data RAM]
+    AB --> DM
+    DM --> MDR[Memory data register]
+    AO --> WB[Writeback mux]
+    MDR --> WB
+    WB --> RF
+    ALU --> PC
+    CU -. control signals .-> MUX
+    CU -. control signals .-> RF
+    CU -. control signals .-> PC
+```
 
-    vivado -mode batch -source create_project.tcl
+The diagram is conceptual: branch and jump targets are calculated separately from the saved instruction address (`PC - 4`) and sign-extended immediate. The actual RTL provides the full mux and control interconnections.
 
-Open build/rv32i.xpr and select **Run Simulation → Run Behavioral Simulation**. Expect **PASS all 14 checks** at 620 ns. The testbench checks the ROM results, then injects BEQ, BNE and JAL into simulated instruction memory to verify forward and backward control flow and the return address.
+| Cycle | State | Operation |
+|---:|---|---|
+| 1 | IF | Fetch instruction and advance PC |
+| 2 | ID | Decode and latch source operands |
+| 3 | EX | Execute ALU, compute address or branch comparison |
+| 4 | MEM | Access data RAM or update branch/jump PC |
+| 5 | WB | Write results into the register file |
 
-## Design scope
+## Implemented instruction subset
 
-- Register and immediate arithmetic, logic, shifts and comparisons, plus LW, SW, BEQ, BNE and JAL. This is a subset with no traps or illegal instruction detection. Use supported encodings only.
-- Separate 1 KiB instruction and data memories. Invalid or unaligned fetches return NOP. Invalid word reads return zero and invalid stores are ignored.
-- Active-high reset initializes x1, x2 and x3 to 5, 10 and 3. Data RAM retains its contents across reset.
-- Fetch advances the PC before execution. Branch comparison uses the saved subtraction result. Relative targets use the instruction address, while JAL saves the advanced PC.
-- The only output, alive, indicates a PC write. Synthesis may remove logic that cannot affect that signal. Use behavioral simulation to inspect registers and memory.
+| Class | Instructions |
+|---|---|
+| Register arithmetic and logic | ADD, SUB, AND, OR, XOR, SLL, SRL, SRA, SLT, SLTU |
+| Immediate arithmetic and logic | ADDI, ANDI, ORI, XORI, SLLI, SRLI, SRAI, SLTI, SLTIU |
+| Memory | LW, SW (aligned words only) |
+| Control flow | BEQ, BNE, JAL |
 
-The XDC sets a 10 ns clock target only. Add verified board pin assignments and I/O standards for clk, rst and alive before generating a bitstream.
+The core provides separate 1 KiB instruction ROM and data RAM. x0 is hardwired to zero. Reset initializes x1/x2/x3 to teaching values 5/10/3; RAM retains data across reset. Unaligned or out-of-range accesses return NOP/zero or ignore stores; no traps or illegal instruction detection are implemented. JALR, LUI, AUIPC and other RV32I instructions are not supported.
+
+## Verification
+
+With Icarus Verilog installed:
+
+```sh
+make test
+```
+
+Two self-checking testbenches are provided:
+
+- `sim/riscv_top_tb.v`: original 14-check ROM, memory, BEQ/BNE, JAL and backward control-flow regression.
+- `sim/rv32i_extended_tb.v`: 24 additional checks for signed/unsigned comparisons, shifts, immediate operations, x0 writes, aligned and invalid memory accesses, and PC progression.
+
+The extended regression is newly authored and must be simulated before claiming a verified pass. A test passing is not equivalent to full RV32I compliance.
+
+## Vivado
+
+Vivado 2025.2 project generation targets `xc7s50csga324-1`.
+
+```sh
+vivado -mode batch -source create_project.tcl
+```
+
+Open `build/rv32i.xpr` and run behavioral simulation. The project script includes the original testbench by default; add the extended testbench as a simulation source and select its top to run it separately.
+
+The 10 ns XDC clock target is not an achieved hardware frequency. The current top exposes only `alive = pc_write`, so synthesis may optimize away unobservable CPU logic. A meaningful debug/output interface and board constraints are required before claiming full FPGA implementation metrics or producing a useful bitstream. This repository does not contain resource, routed timing or power reports for the current RTL.
+
+## Repository layout
+
+```
+rtl/             CPU modules: ALU, PC, IR, register file, control, datapath, memories
+sim/             Original and extended behavioral regression testbenches
+create_project.tcl  Vivado project creation
+rv32i.xdc        Clock constraint
+Makefile         Portable simulation entry point
+```
+
+## Author
+
+Vasist Vikas Reddy T. · B.E. Electronics and Communication Engineering · CBIT (expected June 2027)
+
+[LinkedIn](https://www.linkedin.com/in/vasist-vikas-reddy-3b2179303/)
