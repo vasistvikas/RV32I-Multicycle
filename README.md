@@ -63,7 +63,7 @@ Two self-checking testbenches are provided:
 - `sim/riscv_top_tb.v`: original 14-check ROM, memory, BEQ/BNE, JAL and backward control-flow regression.
 - `sim/rv32i_extended_tb.v`: 24 additional checks for signed/unsigned comparisons, shifts, immediate operations, x0 writes, aligned and invalid memory accesses, and PC progression.
 
-The extended regression is newly authored and must be simulated before claiming a verified pass. A test passing is not equivalent to full RV32I compliance.
+Both regressions passed on 1 January 2027 in [GitHub Actions](https://github.com/vasistvikas/RV32I-Multicycle/actions/runs/53112973136). Passing the 38 directed checks is not equivalent to full RV32I compliance.
 
 ## Vivado
 
